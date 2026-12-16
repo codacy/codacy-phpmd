@@ -106,7 +106,8 @@ object PhpMd extends Tool {
   }
 
   private[this] def relativizeToolOutputPath(basePath: Path, path: String): Source.File = {
-    Source.File(basePath.relativize(Paths.get(path)).toString)
+    val toolPath = Paths.get(path)
+    Source.File(if (toolPath.isAbsolute) basePath.relativize(toolPath).toString else toolPath.toString)
   }
 
   private[this] def outputParsed(basePath: Path, output: String)(
@@ -136,12 +137,13 @@ object PhpMd extends Tool {
           }
       }
 
-      val errors = (outputXml \ "error").map { error =>
-        val path = relativizeToolOutputPath(basePath, error \@ "filename")
-        val message = Option(error \@ "msg").collect {
-          case msg if msg.nonEmpty => ErrorMessage(msg)
+      val errors = (outputXml \ "error").flatMap { error =>
+        ProcessingError.fromReport(error \@ "filename", error \@ "msg").map { processingError =>
+          val message = Option(processingError.message).collect {
+            case msg if msg.nonEmpty => ErrorMessage(msg)
+          }
+          FileError(relativizeToolOutputPath(basePath, processingError.file), message)
         }
-        FileError(path, message)
       }
 
       (issues ++ errors).toList
